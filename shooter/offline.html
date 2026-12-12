@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free Fire 2D — Battleground</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, sans-serif; background: #090d16; color: #f8fafc;
+      display: flex; flex-direction: column; align-items: center; padding: 1rem; gap: 0.75rem;
+    }
+    .hud-top {
+      width: 860px; max-width: 100%; display: flex; justify-content: space-between; align-items: center;
+      background: linear-gradient(90deg, #1a1f2e, #111827); border: 1px solid #f59e0b;
+      padding: 0.65rem 1rem; border-radius: 10px; gap: 0.75rem; flex-wrap: wrap;
+    }
+    .brand { color: #f59e0b; font-weight: 800; letter-spacing: 0.06em; }
+    select, button {
+      background: #1f2937; color: #f8fafc; border: 1px solid #374151;
+      padding: 0.45rem 0.8rem; border-radius: 6px; font-weight: 600; cursor: pointer;
+    }
+    button.primary { background: #f59e0b; color: #111827; border: none; }
+    canvas {
+      background: #1b2e1b; border: 3px solid #f59e0b; border-radius: 10px;
+      cursor: crosshair; max-width: 100%;
+    }
+    .gun-bar {
+      width: 860px; max-width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem;
+    }
+    .gun-card {
+      background: #111827; border: 2px solid #374151; border-radius: 8px;
+      padding: 0.6rem 0.9rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    }
+    .gun-card.active { border-color: #f59e0b; background: #1f2937; box-shadow: 0 0 12px rgba(245,158,11,0.3); }
+    .gun-name { font-weight: 700; color: #fbbf24; }
+    .gun-stats { font-size: 0.78rem; color: #9ca3af; }
+  </style>
+</head>
+<body>
+  <div class="hud-top">
+    <span class="brand">🔥 FREE FIRE 2D</span>
+    <select id="bot-level">
+      <option value="easy">Bot: Easy</option>
+      <option value="medium" selected>Bot: Medium</option>
+      <option value="hard">Bot: Hard</option>
+    </select>
+    <button id="restart" class="primary">New Match</button>
+    <span id="kills">Kills: 0 | Bot: 0</span>
+    <span style="font-size:0.8rem;color:#9ca3af;">Move: WASD • Shoot: Click • Guns: 1 / 2 / 3</span>
+  </div>
+
+  <canvas id="canvas" width="860" height="500"></canvas>
+
+  <div class="gun-bar">
+    <div class="gun-card active" data-gun="0">
+      <div><div class="gun-name">[1] M4A1</div><div class="gun-stats">Assault Rifle • Fast</div></div>
+      <span>DMG 20</span>
+    </div>
+    <div class="gun-card" data-gun="1">
+      <div><div class="gun-name">[2] M1887</div><div class="gun-stats">Shotgun • 5 Pellets</div></div>
+      <span>DMG 15x5</span>
+    </div>
+    <div class="gun-card" data-gun="2">
+      <div><div class="gun-name">[3] AWM</div><div class="gun-stats">Sniper • High Power</div></div>
+      <span>DMG 65</span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const levelEl = document.getElementById('bot-level');
+    const killsEl = document.getElementById('kills');
+    const gunCards = document.querySelectorAll('.gun-card');
+
+    const GUNS = [
+      { name: 'M4A1', dmg: 20, speed: 11, cooldown: 160, pellets: 1, spread: 0.04, color: '#fbbf24' },
+      { name: 'M1887', dmg: 15, speed: 10, cooldown: 550, pellets: 5, spread: 0.35, color: '#f97316' },
+      { name: 'AWM', dmg: 65, speed: 17, cooldown: 900, pellets: 1, spread: 0.0, color: '#38bdf8' }
+    ];
+
+    const COVER = [
+      { x: 170, y: 110, w: 55, h: 120, color: '#78350f' },
+      { x: 630, y: 260, w: 55, h: 120, color: '#78350f' },
+      { x: 370, y: 210, w: 120, h: 55, color: '#475569' }
+    ];
+
+    let player, bot, bullets, particles = [], floatingTexts = [], selectedGun = 0, lastShot = 0;
+    const keys = {}, mouse = { x: 430, y: 250 };
+
+    function selectGun(idx) {
+      selectedGun = idx;
+      gunCards.forEach((c, i) => c.classList.toggle('active', i === idx));
+    }
+    gunCards.forEach((c, i) => c.onclick = () => selectGun(i));
+
+    function init() {
+      player = { x: 90, y: 250, hp: 100, kills: 0, angle: 0, color: '#38bdf8', moving: false };
+      bot = { x: 760, y: 250, hp: 100, kills: 0, angle: Math.PI, color: '#ef4444', vx: 2, vy: 2, lastShot: 0, moving: true };
+      bullets = [];
+      particles = [];
+      floatingTexts = [];
+      updateKills();
+    }
+
+    function spawnParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = Math.random() * 3 + 1;
+        particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 18, color });
+      }
+    }
+
+    function updateKills() {
+      killsEl.textContent = `Kills: ${player.kills} | Bot: ${bot.kills}`;
+    }
+
+    function hitsCover(x, y, r) {
+      return COVER.some(c => x + r > c.x && x - r < c.x + c.w && y + r > c.y && y - r < c.y + c.h);
+    }
+
+    window.onkeydown = e => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === '1') selectGun(0);
+      if (k === '2') selectGun(1);
+      if (k === '3') selectGun(2);
+    };
+    window.onkeyup = e => keys[e.key.toLowerCase()] = false;
+
+    canvas.onmousemove = e => {
+      const r = canvas.getBoundingClientRect();
+      mouse.x = (e.clientX - r.left) * (canvas.width / r.width);
+      mouse.y = (e.clientY - r.top) * (canvas.height / r.height);
+    };
+
+    canvas.onmousedown = () => {
+      const now = Date.now();
+      const gun = GUNS[selectedGun];
+      if (now - lastShot < gun.cooldown) return;
+      lastShot = now;
+      const baseAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      // Muzzle flash
+      spawnParticles(player.x + Math.cos(baseAngle) * 26, player.y + Math.sin(baseAngle) * 26, '#fde047', 5);
+      for (let i = 0; i < gun.pellets; i++) {
+        const a = baseAngle + (Math.random() - 0.5) * gun.spread;
+        bullets.push({
+          owner: 'player', x: player.x, y: player.y,
+          vx: Math.cos(a) * gun.speed, vy: Math.sin(a) * gun.speed,
+          dmg: gun.dmg, color: gun.color
+        });
+      }
+    };
+
+    document.getElementById('restart').onclick = init;
+
+    function loop() {
+      const now = Date.now();
+      let dx = 0, dy = 0;
+      if (keys['w'] || keys['arrowup']) dy -= 4;
+      if (keys['s'] || keys['arrowdown']) dy += 4;
+      if (keys['a'] || keys['arrowleft']) dx -= 4;
+      if (keys['d'] || keys['arrowright']) dx += 4;
+
+      const nx = Math.max(20, Math.min(840, player.x + dx));
+      const ny = Math.max(20, Math.min(480, player.y + dy));
+      player.moving = dx !== 0 || dy !== 0;
+      if (!hitsCover(nx, player.y, 16)) player.x = nx;
+      if (!hitsCover(player.x, ny, 16)) player.y = ny;
+      player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+      // Bot AI
+      const lvl = levelEl.value;
+      const bSpeed = lvl === 'hard' ? 3.2 : lvl === 'medium' ? 2.2 : 1.3;
+      const fireRate = lvl === 'hard' ? 450 : lvl === 'medium' ? 850 : 1400;
+      const spread = lvl === 'hard' ? 0.05 : lvl === 'medium' ? 0.2 : 0.45;
+
+      const bnx = bot.x + (bot.vx > 0 ? bSpeed : -bSpeed);
+      const bny = bot.y + (bot.vy > 0 ? bSpeed : -bSpeed);
+      if (bnx < 25 || bnx > 835 || hitsCover(bnx, bot.y, 16)) bot.vx *= -1; else bot.x = bnx;
+      if (bny < 25 || bny > 475 || hitsCover(bot.x, bny, 16)) bot.vy *= -1; else bot.y = bny;
+
+      bot.angle = Math.atan2(player.y - bot.y, player.x - bot.x);
+      if (now - bot.lastShot > fireRate) {
+        bot.lastShot = now;
+        const a = bot.angle + (Math.random() - 0.5) * spread;
+        bullets.push({ owner: 'bot', x: bot.x, y: bot.y, vx: Math.cos(a) * 9, vy: Math.sin(a) * 9, dmg: 15, color: '#ef4444' });
+      }
+
+      // Bullets
+      bullets = bullets.filter(b => {
+        b.x += b.vx; b.y += b.vy;
+        if (b.x < 0 || b.x > 860 || b.y < 0 || b.y > 500 || hitsCover(b.x, b.y, 4)) {
+          spawnParticles(b.x, b.y, '#94a3b8', 4);
+          return false;
+        }
+        const target = b.owner === 'player' ? bot : player;
+        if ((target.x - b.x) ** 2 + (target.y - b.y) ** 2 < 22 ** 2) {
+          target.hp -= b.dmg;
+          spawnParticles(b.x, b.y, '#ef4444', 8);
+          if (target.hp <= 0) {
+            spawnParticles(target.x, target.y, '#fbbf24', 18);
+            floatingTexts.push({ x: target.x, y: target.y - 20, text: b.owner === 'player' ? 'BOOYAH! +1' : 'ELIMINATED!', life: 45, color: b.owner === 'player' ? '#fbbf24' : '#ef4444' });
+            target.hp = 100;
+            target.x = b.owner === 'player' ? 760 : 90;
+            target.y = Math.floor(Math.random() * 400) + 50;
+            if (b.owner === 'player') player.kills++; else bot.kills++;
+            updateKills();
+          }
+          return false;
+        }
+        return true;
+      });
+
+      // Update particles & floating text
+      particles = particles.filter(pt => {
+        pt.x += pt.vx; pt.y += pt.vy; pt.life--;
+        return pt.life > 0;
+      });
+      floatingTexts = floatingTexts.filter(ft => {
+        ft.y -= 0.7; ft.life--;
+        return ft.life > 0;
+      });
+
+      // Draw Battleground
+      ctx.clearRect(0, 0, 860, 500);
+      COVER.forEach(c => {
+        ctx.fillStyle = c.color;
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.strokeStyle = '#1f2937';
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+      });
+
+      bullets.forEach(b => {
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      [player, bot].forEach((p, idx) => {
+        const bob = p.moving ? Math.sin(now / 70) * 2.5 : 0;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+        // Shoulders / Tactical Vest
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.roundRect(-10, -14 + bob * 0.3, 20, 28, 6); ctx.fill();
+        // Arms
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(4 + bob, -12, 10, 5);
+        ctx.fillRect(4 - bob, 7, 10, 5);
+        // Gun
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(10, -3, 18, 6);
+        // Helmet / Head
+        ctx.fillStyle = idx === 0 ? '#0284c7' : '#991b1b';
+        ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = '#111827'; ctx.fillRect(p.x - 18, p.y - 28, 36, 5);
+        ctx.fillStyle = p.hp > 40 ? '#22c55e' : '#ef4444';
+        ctx.fillRect(p.x - 18, p.y - 28, (36 * p.hp) / 100, 5);
+      });
+
+      // Draw Particles & Floating Texts
+      particles.forEach(pt => {
+        ctx.globalAlpha = pt.life / 18;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      floatingTexts.forEach(ft => {
+        ctx.globalAlpha = ft.life / 45;
+        ctx.fillStyle = ft.color;
+        ctx.font = 'bold 15px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
+      });
+      ctx.globalAlpha = 1;
+
+      requestAnimationFrame(loop);
+    }
+
+    init();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

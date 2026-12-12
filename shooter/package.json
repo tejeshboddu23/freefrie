@@ -1,0 +1,13 @@
+{
+  "name": "nexus-arena-shooter",
+  "version": "1.0.0",
+  "description": "Real-time multiplayer 2D shooting game with AI enemy bots",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "socket.io": "^4.7.5"
+  }
+}

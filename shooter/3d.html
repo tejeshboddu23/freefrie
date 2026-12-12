@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free Fire 3D — Battleground</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      overflow: hidden;
+      font-family: system-ui, sans-serif;
+      background: #000;
+      color: #f8fafc;
+    }
+
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .panel {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid #f59e0b;
+      border-radius: 8px;
+      padding: 0.5rem 0.9rem;
+      pointer-events: auto;
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    select,
+    button {
+      background: #1f2937;
+      color: #f8fafc;
+      border: 1px solid #374151;
+      padding: 0.35rem 0.65rem;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 14px;
+      height: 14px;
+      border: 2px solid #f59e0b;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #gun-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      gap: 0.75rem;
+    }
+
+    .gun-btn {
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid #374151;
+      color: #f8fafc;
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .gun-btn.active {
+      border-color: #f59e0b;
+      color: #fbbf24;
+    }
+
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.85);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+    }
+
+    #start-btn {
+      background: #f59e0b;
+      color: #111827;
+      border: none;
+      padding: 0.85rem 2rem;
+      font-size: 1.1rem;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="hud">
+    <div class="panel">
+      <strong style="color:#f59e0b;">🔥 FREE FIRE 3D</strong>
+      <select id="bot-level">
+        <option value="easy">Bot: Easy</option>
+        <option value="medium" selected>Bot: Medium</option>
+        <option value="hard">Bot: Hard</option>
+      </select>
+    </div>
+    <div class="panel">
+      <span id="round-text" style="color:#fbbf24;font-weight:700;">Round: 1/4</span>
+      <span id="hp-text">HP: 100</span>
+      <span id="kills-text">Kills: 0 | Bot: 0</span>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+
+  <div id="gun-bar">
+    <button class="gun-btn active" data-gun="0">[1] M4A1</button>
+    <button class="gun-btn" data-gun="1">[2] M1887</button>
+    <button class="gun-btn" data-gun="2">[3] AWM</button>
+    <button id="jump-btn" class="gun-btn">Jump [Space]</button>
+    <button id="sit-btn" class="gun-btn">Sit [C]</button>
+  </div>
+
+  <div id="start-overlay">
+    <h1 style="color:#f59e0b;">🔥 FREE FIRE 3D BATTLEGROUND</h1>
+    <p>Move: <b>WASD</b> &bull; Look: <b>Mouse</b> &bull; Shoot: <b>Click</b> &bull; Guns: <b>1 / 2 / 3</b></p>
+    <button id="start-btn">CLICK TO PLAY</button>
+  </div>
+
+  <div id="round-overlay"
+    style="display:none;position:fixed;inset:0;background:rgba(9,13,22,0.88);z-index:25;flex-direction:column;align-items:center;justify-content:center;gap:1rem;">
+    <div id="round-logo" style="font-size:4rem;">🔥</div>
+    <h1 id="round-title" style="color:#fbbf24;font-size:2rem;">GOING NEXT ROUND!</h1>
+    <p id="round-sub" style="color:#e2e8f0;font-size:1.1rem;"></p>
+    <button id="next-round-btn"
+      style="background:#f59e0b;color:#111827;border:none;padding:0.85rem 2rem;font-size:1.1rem;border-radius:10px;font-weight:700;cursor:pointer;">NEXT
+      ROUND</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 20, 90);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(20, 40, 20);
+    scene.add(dirLight);
+
+    // Ground
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(100, 100),
+      new THREE.MeshLambertMaterial({ color: 0x2d5a27 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    // 3D Cover Crates
+    const crateMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+    const crates = [];
+    [[-10, -10], [10, 10], [0, -15], [-12, 12], [14, -8]].forEach(([x, z]) => {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), crateMat);
+      crate.position.set(x, 1.5, z);
+      scene.add(crate);
+      crates.push(crate);
+    });
+
+    const MAPS = [
+      { name: 'Bermuda Grass', sky: 0x87ceeb, ground: 0x2d5a27, crate: 0x78350f, pSpawn: [0, 1.7, 15], bSpawn: [0, 0, -25] },
+      { name: 'Purgatory Desert', sky: 0xfde68a, ground: 0xd97706, crate: 0x92400e, pSpawn: [-18, 1.7, 18], bSpawn: [18, 0, -18] },
+      { name: 'Kalahari Dusk', sky: 0x7c2d12, ground: 0x451a03, crate: 0x334155, pSpawn: [20, 1.7, 0], bSpawn: [-20, 0, 0] },
+      { name: 'Alpine Snow', sky: 0xcffafe, ground: 0xe2e8f0, crate: 0x0284c7, pSpawn: [0, 1.7, -20], bSpawn: [0, 0, 20] }
+    ];
+
+    // 3D Gun in hand
+    const gunMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.15, 0.7),
+      new THREE.MeshLambertMaterial({ color: 0x1f2937 })
+    );
+    gunMesh.position.set(0.3, -0.25, -0.5);
+    camera.add(gunMesh);
+    scene.add(camera);
+
+    // 3D Muscular Humanoid Enemy Bot
+    const botGroup = new THREE.Group();
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+    const vestMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const helmetMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+
+    // Muscular Legs (Capsules)
+    const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.5, 6, 12), pantsMat);
+    leftLeg.position.set(-0.18, 0.4, 0);
+    const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.5, 6, 12), pantsMat);
+    rightLeg.position.set(0.18, 0.4, 0);
+
+    // Broad Muscular Chest / Torso
+    const botBody = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.30, 0.85, 12), vestMat);
+    botBody.position.y = 1.2;
+
+    // Muscular Shoulders & Arms
+    const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), skinMat);
+    leftShoulder.position.set(-0.46, 1.52, 0);
+    const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), skinMat);
+    rightShoulder.position.set(0.46, 1.52, 0);
+
+    const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 6, 10), skinMat);
+    leftArm.position.set(-0.48, 1.25, 0.22);
+    leftArm.rotation.x = -0.8;
+    const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 6, 10), skinMat);
+    rightArm.position.set(0.48, 1.25, 0.22);
+    rightArm.rotation.x = -0.8;
+
+    const botGun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.75), helmetMat);
+    botGun.position.set(0.32, 1.22, 0.5);
+
+    // Head + Neck + Helmet
+    const botHead = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 14), skinMat);
+    botHead.position.y = 1.85;
+    const botHelmet = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), helmetMat);
+    botHelmet.position.y = 1.87;
+
+    botGroup.add(leftLeg, rightLeg, botBody, leftShoulder, rightShoulder, leftArm, rightArm, botGun, botHead, botHelmet);
+    botGroup.position.set(0, 0, -25);
+    scene.add(botGroup);
+
+    const GUNS = [
+      { dmg: 20, cooldown: 160, pellets: 1, spread: 0.02, color: 0xfbbf24 },
+      { dmg: 15, cooldown: 550, pellets: 5, spread: 0.12, color: 0xf97316 },
+      { dmg: 65, cooldown: 900, pellets: 1, spread: 0.0, color: 0x38bdf8 }
+    ];
+    let selectedGun = 0, lastShot = 0, currentRound = 1, roundPaused = false;
+    let playerHp = 100, playerKills = 0, botKills = 0, botHp = 100;
+    let playerVy = 0, isGrounded = true, isSitting = false;
+    let botVx = 0.08, botVz = 0.06, botLastShot = 0;
+    let bullets = [];
+    const keys = {};
+    let yaw = 0, pitch = 0;
+
+    function setupRound(r) {
+      const m = MAPS[r - 1];
+      scene.background = new THREE.Color(m.sky);
+      scene.fog = new THREE.Fog(m.sky, 20, 90);
+      ground.material.color.setHex(m.ground);
+      crateMat.color.setHex(m.crate);
+      camera.position.set(...m.pSpawn);
+      botGroup.position.set(...m.bSpawn);
+      crates.forEach(c => {
+        c.position.set((Math.random() - 0.5) * 32, 1.5, (Math.random() - 0.5) * 32);
+      });
+      playerHp = 100;
+      botHp = 100;
+      bullets.forEach(b => scene.remove(b.mesh));
+      bullets = [];
+      document.getElementById('round-text').textContent = `Round: ${r}/4 (${m.name})`;
+    }
+    setupRound(1);
+
+    const roundOverlay = document.getElementById('round-overlay');
+    const nextRoundBtn = document.getElementById('next-round-btn');
+    nextRoundBtn.onclick = () => {
+      roundOverlay.style.display = 'none';
+      if (currentRound >= 4) {
+        currentRound = 1;
+        playerKills = 0;
+        botKills = 0;
+      } else {
+        currentRound++;
+      }
+      setupRound(currentRound);
+      roundPaused = false;
+      document.body.requestPointerLock();
+    };
+
+    function endRound(winner) {
+      roundPaused = true;
+      document.exitPointerLock();
+      const isFinal = currentRound >= 4;
+      document.getElementById('round-logo').textContent = isFinal ? '🏆' : '🚀';
+      document.getElementById('round-title').textContent = isFinal ? 'BOOYAH! MATCH COMPLETE!' : 'GOING NEXT ROUND!';
+      document.getElementById('round-sub').textContent = isFinal
+        ? `Final Score — You: ${playerKills} | Bot: ${botKills}`
+        : `Round ${currentRound} won by ${winner}! Next: ${MAPS[currentRound].name}`;
+      nextRoundBtn.textContent = isFinal ? 'PLAY AGAIN' : `START ROUND ${currentRound + 1}`;
+      roundOverlay.style.display = 'flex';
+    }
+
+    const startOverlay = document.getElementById('start-overlay');
+    document.getElementById('start-btn').onclick = () => {
+      startOverlay.style.display = 'none';
+      if (document.body.requestPointerLock) {
+        document.body.requestPointerLock();
+      }
+    };
+
+    document.addEventListener('mousemove', e => {
+      if (document.pointerLockElement !== document.body) return;
+      yaw -= e.movementX * 0.0022;
+      pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.0022));
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+    });
+
+    function selectGun(i) {
+      selectedGun = i;
+      document.querySelectorAll('.gun-btn').forEach((b, idx) => b.classList.toggle('active', idx === i));
+    }
+    document.querySelectorAll('.gun-btn[data-gun]').forEach((b, idx) => {
+      b.onclick = (e) => { e.stopPropagation(); selectGun(idx); };
+    });
+
+    function doJump() {
+      if (isGrounded) {
+        playerVy = 0.24;
+        isGrounded = false;
+      }
+    }
+    function toggleSit() {
+      isSitting = !isSitting;
+      document.getElementById('sit-btn').classList.toggle('active', isSitting);
+    }
+    document.getElementById('jump-btn').onclick = (e) => { e.stopPropagation(); doJump(); };
+    document.getElementById('sit-btn').onclick = (e) => { e.stopPropagation(); toggleSit(); };
+
+    window.onkeydown = e => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === '1') selectGun(0);
+      if (k === '2') selectGun(1);
+      if (k === '3') selectGun(2);
+      if (e.code === 'Space') doJump();
+      if (k === 'c') toggleSit();
+    };
+    window.onkeyup = e => keys[e.key.toLowerCase()] = false;
+
+    window.onmousedown = (e) => {
+      if (startOverlay.style.display !== 'none' || roundOverlay.style.display === 'flex') return;
+      if (e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT') return;
+      const now = Date.now();
+      const gun = GUNS[selectedGun];
+      if (now - lastShot < gun.cooldown) return;
+      lastShot = now;
+
+      for (let i = 0; i < gun.pellets; i++) {
+        const dir = new THREE.Vector3(
+          (Math.random() - 0.5) * gun.spread,
+          (Math.random() - 0.5) * gun.spread,
+          -1
+        ).normalize().applyEuler(camera.rotation);
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.1, 6, 6),
+          new THREE.MeshBasicMaterial({ color: gun.color })
+        );
+        mesh.position.copy(camera.position);
+        scene.add(mesh);
+        bullets.push({ owner: 'player', mesh, vel: dir.multiplyScalar(0.9), dmg: gun.dmg, life: 80 });
+      }
+    };
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = Date.now();
+
+      if (!roundPaused && startOverlay.style.display === 'none') {
+        const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        if (keys['w'] || keys['arrowup']) camera.position.addScaledVector(forward, 0.16);
+        if (keys['s'] || keys['arrowdown']) camera.position.addScaledVector(forward, -0.16);
+        if (keys['a']) camera.position.addScaledVector(right, -0.16);
+        if (keys['d']) camera.position.addScaledVector(right, 0.16);
+        if (keys['arrowleft']) { yaw += 0.04; camera.rotation.y = yaw; }
+        if (keys['arrowright']) { yaw -= 0.04; camera.rotation.y = yaw; }
+        camera.position.x = Math.max(-45, Math.min(45, camera.position.x));
+        camera.position.z = Math.max(-45, Math.min(45, camera.position.z));
+
+        // Jump & Sit physics
+        const targetY = isSitting ? 1.0 : 1.7;
+        camera.position.y += playerVy;
+        playerVy -= 0.012;
+        if (camera.position.y <= targetY) {
+          camera.position.y = targetY;
+          playerVy = 0;
+          isGrounded = true;
+        }
+      }
+
+      // Bot AI
+      const lvl = document.getElementById('bot-level').value;
+      const bSpeed = lvl === 'hard' ? 1.5 : lvl === 'medium' ? 1.0 : 0.6;
+      const fireRate = lvl === 'hard' ? 600 : lvl === 'medium' ? 1000 : 1600;
+      botGroup.position.x += botVx * bSpeed;
+      botGroup.position.z += botVz * bSpeed;
+      if (Math.abs(botGroup.position.x) > 30) botVx *= -1;
+      if (Math.abs(botGroup.position.z) > 30) botVz *= -1;
+      botGroup.lookAt(camera.position.x, 0, camera.position.z);
+      // Walking leg animation
+      leftLeg.rotation.x = Math.sin(now * 0.01) * 0.5;
+      rightLeg.rotation.x = -Math.sin(now * 0.01) * 0.5;
+
+      if (now - botLastShot > fireRate && document.pointerLockElement === document.body) {
+        botLastShot = now;
+        const dir = new THREE.Vector3().subVectors(camera.position, botGroup.position.clone().setY(1.6)).normalize();
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        mesh.position.copy(botGroup.position).setY(1.6);
+        scene.add(mesh);
+        bullets.push({ owner: 'bot', mesh, vel: dir.multiplyScalar(0.55), dmg: 15, life: 100 });
+      }
+
+      // Bullets
+      bullets = bullets.filter(b => {
+        b.mesh.position.add(b.vel);
+        b.life--;
+        if (b.owner === 'player' && b.mesh.position.distanceTo(botGroup.position.clone().setY(1.4)) < 1.2) {
+          botHp -= b.dmg;
+          scene.remove(b.mesh);
+          if (botHp <= 0 && !roundPaused) {
+            playerKills++;
+            endRound('YOU');
+          }
+          return false;
+        }
+        if (b.owner === 'bot' && b.mesh.position.distanceTo(camera.position) < 1.2) {
+          playerHp -= b.dmg;
+          scene.remove(b.mesh);
+          if (playerHp <= 0 && !roundPaused) {
+            botKills++;
+            endRound('BOT');
+          }
+          return false;
+        }
+        if (b.life <= 0) { scene.remove(b.mesh); return false; }
+        return true;
+      });
+
+      document.getElementById('hp-text').textContent = `HP: ${playerHp}`;
+      document.getElementById('kills-text').textContent = `Kills: ${playerKills} | Bot: ${botKills}`;
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+
+</html>

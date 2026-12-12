@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Arena — Shooting Game</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <h1>🎯 NEXUS SHOOTER</h1>
+    <div style="display:flex;gap:0.75rem;align-items:center;">
+      <a href="http://localhost:3001" target="_blank" class="btn" style="text-decoration:none;">♔ Chess</a>
+      <span id="conn-status" class="pill">Connecting...</span>
+    </div>
+  </header>
+
+  <main id="lobby" class="lobby">
+    <section class="card">
+      <h2>Player &amp; Match</h2>
+      <input id="player-name" type="text" placeholder="Your Nickname" value="Player1" maxlength="16" />
+      <label>Color: <input id="player-color" type="color" value="#38bdf8" /></label>
+      <input id="room-name" type="text" placeholder="Room Name (optional)" maxlength="24" />
+      <select id="game-mode">
+        <option value="1v1">Mode: 1 vs 1 (Max 2)</option>
+        <option value="2v2" selected>Mode: 2 vs 2 (Max 4)</option>
+      </select>
+      <select id="bot-level">
+        <option value="easy">Enemy Bot: Easy</option>
+        <option value="medium" selected>Enemy Bot: Medium</option>
+        <option value="hard">Enemy Bot: Hard</option>
+      </select>
+      <button id="create-btn" class="btn primary">Create Room (Multiplayer)</button>
+      <button id="bot-btn" class="btn">Play vs Enemy Bot (AI)</button>
+    </section>
+
+    <section class="card">
+      <h2>Live Rooms</h2>
+      <div id="room-list" class="room-list">No active rooms yet.</div>
+    </section>
+  </main>
+
+  <main id="game" class="game hidden">
+    <div class="arena-area">
+      <div class="topbar">
+        <strong id="room-title">Arena</strong>
+        <span>Move: <b>WASD / Arrows</b> &bull; Shoot: <b>Click</b></span>
+        <button id="leave-btn" class="btn danger">Leave</button>
+      </div>
+      <canvas id="canvas" width="800" height="500"></canvas>
+    </div>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3>Scoreboard</h3>
+        <ul id="scoreboard" class="scoreboard"></ul>
+      </div>
+      <div class="card chat-card">
+        <h3>Chat</h3>
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" placeholder="Message..." autocomplete="off" />
+          <button type="submit" class="btn primary">Send</button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

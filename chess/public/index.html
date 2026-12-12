@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Chess — Multiplayer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <header class="navbar">
+    <h1>♔ NEXUS CHESS</h1>
+    <div style="display:flex;gap:0.75rem;align-items:center;">
+      <a href="http://localhost:3000" target="_blank" class="btn primary"
+        style="text-decoration:none;font-size:0.85rem;">🎮 Shooting Game</a>
+      <span id="conn-status" class="pill">Connecting...</span>
+    </div>
+  </header>
+
+  <main id="lobby" class="lobby">
+    <section class="card">
+      <h2>Play Chess</h2>
+      <input id="player-name" type="text" placeholder="Your Nickname" value="Player1" maxlength="16" />
+      <input id="room-name" type="text" placeholder="Room Name (optional)" maxlength="24" />
+      <select id="player-color"
+        style="background:#0f172a;border:1px solid #334155;color:#f8fafc;padding:0.65rem;border-radius:8px;">
+        <option value="auto">Color: Auto</option>
+        <option value="w">Play as White (♔)</option>
+        <option value="b">Play as Black (♚)</option>
+      </select>
+      <select id="time-control"
+        style="background:#0f172a;border:1px solid #334155;color:#f8fafc;padding:0.65rem;border-radius:8px;">
+        <option value="5">Timer: 5 Minutes</option>
+        <option value="10">Timer: 10 Minutes</option>
+        <option value="3">Timer: 3 Minutes</option>
+        <option value="0">Timer: No Limit</option>
+      </select>
+      <button id="create-btn" class="btn primary">Create Room (2 Players)</button>
+      <select id="bot-level"
+        style="background:#0f172a;border:1px solid #334155;color:#f8fafc;padding:0.65rem;border-radius:8px;">
+        <option value="easy">Bot Level: Easy</option>
+        <option value="medium" selected>Bot Level: Medium</option>
+        <option value="hard">Bot Level: Hard</option>
+      </select>
+      <select id="bot-level"
+        style="background:#0f172a;border:1px solid #334155;color:#f8fafc;padding:0.65rem;border-radius:8px;">
+        <option value="easy">Bot Level: Easy</option>
+        <option value="medium" selected>Bot Level: Medium</option>
+        <option value="hard">Bot Level: Hard</option>
+      </select>
+      <button id="bot-btn" class="btn">Play vs Bot (AI)</button>
+    </section>
+
+    <section class="card">
+      <h2>Live Chess Rooms</h2>
+      <div id="room-list" class="room-list">No active rooms yet.</div>
+    </section>
+  </main>
+
+  <main id="game" class="game hidden">
+    <div class="board-area">
+      <div class="topbar">
+        <div>
+          <strong id="room-title">Room</strong>
+          <span id="my-role" class="pill"></span>
+        </div>
+        <div id="game-status" class="status-text">Waiting...</div>
+        <div>
+          <button id="reset-btn" class="btn">Restart</button>
+          <button id="leave-btn" class="btn danger">Leave</button>
+        </div>
+      </div>
+
+      <div class="players-bar">
+        <span>♔ White: <b id="white-name">Waiting...</b> <span id="white-timer" class="pill"></span></span>
+        <span>♚ Black: <b id="black-name">Waiting...</b> <span id="black-timer" class="pill"></span></span>
+      </div>
+
+      <div id="board" class="board"></div>
+    </div>
+
+    <!-- Pawn Promotion Modal -->
+    <div id="promotion-overlay" class="checkmate-overlay hidden">
+      <div class="checkmate-card">
+        <h2>Promote Pawn</h2>
+        <p>Choose a piece:</p>
+        <div class="promo-choices">
+          <button class="promo-btn" data-piece="q" title="Queen">♕</button>
+          <button class="promo-btn" data-piece="r" title="Rook">♖</button>
+          <button class="promo-btn" data-piece="b" title="Bishop">♗</button>
+          <button class="promo-btn" data-piece="n" title="Knight">♘</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Checkmate Victory Logo Overlay -->
+    <div id="checkmate-overlay" class="checkmate-overlay hidden">
+      <div class="checkmate-card">
+        <div class="checkmate-logo">♔</div>
+        <h2>CHECKMATE!</h2>
+        <p id="checkmate-winner">White wins!</p>
+        <div class="checkmate-actions">
+          <button id="play-again-btn" class="btn primary">Play Again</button>
+          <button id="close-overlay-btn" class="btn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="card chat-card">
+      <h3>Room Chat</h3>
+      <div id="chat-messages" class="chat-messages"></div>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" type="text" placeholder="Message..." autocomplete="off" />
+        <button type="submit" class="btn primary">Send</button>
+      </form>
+    </aside>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>
